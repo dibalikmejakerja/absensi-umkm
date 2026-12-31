@@ -125,10 +125,10 @@
               <button onclick="refreshGPS()" class="flex-1 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">
                 Perbarui Lokasi GPS
               </button>
-              <label class="flex-1 cursor-pointer rounded-lg border border-slate-200 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50">
-                Ganti Foto Wajah
-                <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, null)" />
-              </label>
+              <label id="btn-ganti-foto" class="hidden flex-1 cursor-pointer rounded-lg border border-slate-200 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50">
+  Ganti Foto Wajah
+  <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, null)" />
+</label>
             </div>
           </div>
         </div>
@@ -369,9 +369,10 @@
         document.getElementById('face-warning').classList.toggle('hidden', currentProfile.hasFaceRegistered);
         document.getElementById('btn-group-absen').classList.toggle('hidden', !currentProfile.hasFaceRegistered);
 
-        if ((currentProfile.role || '').toLowerCase() === 'owner') {
-          document.getElementById('nav-owner').classList.remove('hidden');
-        }
+       if ((currentProfile.role || '').toLowerCase() === 'owner') {
+  document.getElementById('nav-owner').classList.remove('hidden');
+  document.getElementById('btn-ganti-foto').classList.remove('hidden');
+}
 
         renderTodayLogs(res.todayLogs || []);
         startCamera();
