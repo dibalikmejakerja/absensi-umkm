@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absensi Digital — Toko UMKM Abi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Google Identity Services (Login Gmail Gratis) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- Face-API Gratis (Client-Side) -->
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    video { transform: scaleX(-1); object-fit: cover; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <script>
+    const APP_CONFIG = {
+      API_URL: 'https://script.google.com/macros/s/AKfycbwu3ef4gXyI6bxpCycJugiI2r6XAnY3lnp0ObCqQGEApn21fLBJVB7HokVeIMV5acL0/exec',
+      GOOGLE_CLIENT_ID: 'GANTI_DENGAN_GOOGLE_CLIENT_ID_ANDA.apps.googleusercontent.com',
+      MODEL_URL: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/'
+    };
+  </script>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed top-4 right-4 z-50 hidden max-w-sm rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg transition-all"></div>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loader" class="fixed inset-0 z-40 hidden flex-col items-center justify-center bg-white/80 backdrop-blur-sm">
+    <div class="h-10 w-10 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent"></div>
+    <p id="loader-text" class="mt-3 text-sm font-medium text-slate-600">Memuat...</p>
+  </div>
+
+  <!-- 1. HALAMAN LOGIN -->
+  <div id="view-login" class="flex min-h-screen flex-col items-center justify-center px-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200">
+      <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-2xl font-bold text-white shadow-md">
+        A
+      </div>
+      <h1 class="text-xl font-bold text-slate-900">Absensi Digital UMKM</h1>
+      <p class="mt-1 text-sm text-slate-500">Toko UMKM Abi • Face Recognition &amp; GPS</p>
+      <div class="mt-8 flex justify-center">
+        <div id="google-btn"></div>
+      </div>
+      <p class="mt-6 text-xs text-slate-400">
+        Gunakan akun Gmail yang sudah didaftarkan oleh pemilik usaha.
+      </p>
+    </div>
+  </div>
+
+  <!-- 2. APLIKASI UTAMA -->
+  <div id="view-app" class="hidden min-h-screen pb-20">
+    <!-- Header -->
+    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <div class="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+        <div>
+          <h2 id="store-name" class="text-sm font-bold text-slate-900">Toko UMKM Abi</h2>
+          <p id="user-badge" class="text-xs text-slate-500">-</p>
+        </div>
+        <button onclick="logout()" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+          Keluar
+        </button>
+      </div>
+      <!-- Navigasi Tab -->
+      <nav class="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-4 pb-2">
+        <button data-tab="absen" class="tab-btn rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">Absensi</button>
+        <button data-tab="riwayat" class="tab-btn rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Riwayat Saya</button>
+        <button data-tab="jadwal" class="tab-btn rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Jadwal Saya</button>
+        <button id="nav-owner" data-tab="owner" class="tab-btn hidden rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Dashboard Owner</button>
+      </nav>
+    </header>
+
+    <main class="mx-auto max-w-3xl px-4 pt-5">
+
+      <!-- TAB: ABSENSI -->
+      <section id="tab-absen" class="space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <p class="text-xs text-slate-500">Shift Hari Ini</p>
+            <p id="shift-name" class="mt-1 text-sm font-bold text-slate-900">-</p>
+            <p id="shift-time" class="text-xs text-indigo-600">-</p>
+          </div>
+          <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <p class="text-xs text-slate-500">Jarak ke Toko</p>
+            <p id="gps-distance" class="mt-1 text-sm font-bold text-slate-900">Mencari GPS...</p>
+            <p id="gps-status" class="text-xs text-slate-500">-</p>
+          </div>
+        </div>
+
+        <div id="face-warning" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          Wajah Anda belum terdaftar. Aktifkan kamera lalu tekan <strong>Daftar Wajah</strong> terlebih dahulu.
+        </div>
+
+        <div class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+          <div class="relative aspect-[4/3] w-full bg-slate-900">
+            <video id="camera" autoplay muted playsinline class="h-full w-full"></video>
+            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div class="h-52 w-40 rounded-full border-2 border-dashed border-white/70"></div>
+            </div>
+            <span id="model-badge" class="absolute bottom-3 left-3 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
+              Menyiapkan AI wajah...
+            </span>
+          </div>
+          <div class="space-y-3 p-4">
+            <input id="absen-note" type="text" placeholder="Catatan opsional (misal: masuk tepat waktu)" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" />
+            <div id="btn-group-register" class="hidden">
+              <button onclick="registerFace()" class="w-full rounded-xl bg-amber-500 py-3 text-sm font-semibold text-white hover:bg-amber-600">
+                Daftar Wajah Sekarang
+              </button>
+            </div>
+            <div id="btn-group-absen" class="grid grid-cols-2 gap-3">
+              <button onclick="submitAttendance('Masuk')" class="rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700">
+                Absen Masuk
+              </button>
+              <button onclick="submitAttendance('Pulang')" class="rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700">
+                Absen Pulang
+              </button>
+            </div>
+            <button onclick="refreshGPS()" class="w-full rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">
+              Perbarui Lokasi GPS
+            </button>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+          <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Log Hari Ini</h3>
+          <div id="today-logs" class="space-y-2 text-sm text-slate-600">Belum ada absensi hari ini.</div>
+        </div>
+      </section>
+
+      <!-- TAB: RIWAYAT SAYA -->
+      <section id="tab-riwayat" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900">Riwayat Kehadiran</h3>
+          <input id="history-month" type="month" onchange="loadMyHistory()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
+        </div>
+        <div class="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th class="px-4 py-3">Tanggal</th>
+                <th class="px-4 py-3">Jam</th>
+                <th class="px-4 py-3">Jenis</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3">Jarak</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB: JADWAL SAYA -->
+      <section id="tab-jadwal" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900">Jadwal Shift Saya</h3>
+          <input id="schedule-month" type="month" onchange="loadMySchedule()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
+        </div>
+        <div id="schedule-list" class="space-y-2"></div>
+      </section>
+
+      <!-- TAB: DASHBOARD OWNER -->
+      <section id="tab-owner" class="hidden space-y-6">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900">Dashboard Pemilik</h3>
+          <input id="owner-month" type="month" onchange="loadOwnerDashboard()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
+            <p class="text-xs text-slate-500">Total Karyawan</p>
+            <p id="stat-total" class="text-xl font-bold text-slate-900">0</p>
+          </div>
+          <div class="rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
+            <p class="text-xs text-slate-500">Masuk Hari Ini</p>
+            <p id="stat-hadir" class="text-xl font-bold text-emerald-600">0</p>
+          </div>
+          <div class="rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
+            <p class="text-xs text-slate-500">Terlambat</p>
+            <p id="stat-telat" class="text-xl font-bold text-amber-600">0</p>
+          </div>
+        </div>
+
+        <!-- Kelola Karyawan -->
+        <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3">
+          <h4 class="text-sm font-bold text-slate-900">Kelola Karyawan &amp; Email Gmail</h4>
+          <form onsubmit="saveEmployeeForm(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input id="emp-id" type="hidden" />
+            <input id="emp-nama" type="text" required placeholder="Nama Lengkap" class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <input id="emp-email" type="email" required placeholder="Email Gmail Karyawan" class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <select id="emp-tipe" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <option value="Shift">Shift</option>
+              <option value="Non-Shift">Non-Shift</option>
+            </select>
+            <select id="emp-shift" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <option value="SHF-PAGI">Shift Pagi (07:00-14:00)</option>
+              <option value="SHF-SIANG">Shift Siang (14:00-21:00)</option>
+              <option value="SHF-NORM">Non-Shift (08:00-16:00)</option>
+            </select>
+            <button type="submit" class="sm:col-span-2 rounded-lg bg-indigo-600 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+              Simpan Karyawan
+            </button>
+          </form>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-slate-200 text-slate-500">
+                <tr>
+                  <th class="py-2">Nama</th>
+                  <th class="py-2">Email</th>
+                  <th class="py-2">Wajah</th>
+                  <th class="py-2 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="owner-emp-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Atur Jadwal -->
+        <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3">
+          <h4 class="text-sm font-bold text-slate-900">Atur Jadwal Shift</h4>
+          <form onsubmit="saveScheduleForm(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input id="sch-date" type="date" required class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <select id="sch-emp" required class="rounded-lg border border-slate-200 px-3 py-2 text-sm"></select>
+            <select id="sch-shift" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <option value="SHF-PAGI">Shift Pagi</option>
+              <option value="SHF-SIANG">Shift Siang</option>
+              <option value="SHF-NORM">Non-Shift</option>
+              <option value="SHF-LIBUR">Libur</option>
+            </select>
+            <input id="sch-note" type="text" placeholder="Catatan" class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <button type="submit" class="sm:col-span-2 rounded-lg bg-slate-800 py-2 text-sm font-semibold text-white hover:bg-slate-900">
+              Simpan Jadwal
+            </button>
+          </form>
+        </div>
+
+        <!-- Pengaturan Lokasi -->
+        <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3">
+          <h4 class="text-sm font-bold text-slate-900">Pengaturan Lokasi &amp; Radius</h4>
+          <form onsubmit="saveSettingsForm(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <input id="set-lat" type="text" placeholder="Latitude" class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <input id="set-lng" type="text" placeholder="Longitude" class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <input id="set-radius" type="number" placeholder="Radius (m)" class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <button type="submit" class="sm:col-span-3 rounded-lg border border-indigo-600 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50">
+              Simpan Pengaturan
+            </button>
+          </form>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    let idToken = localStorage.getItem('umkm_id_token') || '';
+    let currentProfile = null;
+    let storeInfo = null;
+    let currentCoords = null;
+    let faceModelsLoaded = false;
+
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    document.getElementById('history-month').value = currentMonth;
+    document.getElementById('schedule-month').value = currentMonth;
+    document.getElementById('owner-month').value = currentMonth;
+    document.getElementById('sch-date').value = new Date().toISOString().slice(0, 10);
+
+    function toast(msg, type = 'ok') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed top-4 right-4 z-50 max-w-sm rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ${type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    function setLoading(show, text = 'Memuat...') {
+      document.getElementById('loader-text').textContent = text;
+      document.getElementById('loader').classList.toggle('hidden', !show);
+      document.getElementById('loader').classList.toggle('flex', show);
+    }
+
+    async function api(action, extra = {}) {
+      const res = await fetch(APP_CONFIG.API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, idToken, ...extra })
+      });
+      return res.json();
+    }
+
+    // --- GOOGLE LOGIN ---
+    window.onload = () => {
+      google.accounts.id.initialize({
+        client_id: APP_CONFIG.GOOGLE_CLIENT_ID,
+        callback: (response) => {
+          idToken = response.credential;
+          localStorage.setItem('umkm_id_token', idToken);
+          initApp();
+        }
+      });
+      google.accounts.id.renderButton(document.getElementById('google-btn'), {
+        theme: 'outline', size: 'large', width: 260, text: 'signin_with'
+      });
+
+      if (idToken) initApp();
+    };
+
+    function logout() {
+      localStorage.removeItem('umkm_id_token');
+      idToken = '';
+      location.reload();
+    }
+
+    // --- INIT APP ---
+    async function initApp() {
+      setLoading(true, 'Memverifikasi akun...');
+      try {
+        const res = await api('getProfile');
+        if (res.status !== 'ok') {
+          toast(res.message, 'error');
+          localStorage.removeItem('umkm_id_token');
+          idToken = '';
+          return;
+        }
+        currentProfile = res.profile;
+        storeInfo = res.store;
+
+        document.getElementById('view-login').classList.add('hidden');
+        document.getElementById('view-app').classList.remove('hidden');
+        document.getElementById('store-name').textContent = storeInfo.nama;
+        document.getElementById('user-badge').textContent = `${currentProfile.nama} (${currentProfile.role})`;
+
+        if (res.todayShift) {
+          document.getElementById('shift-name').textContent = res.todayShift.Nama_Shift;
+          document.getElementById('shift-time').textContent = `${res.todayShift.Jam_Masuk} - ${res.todayShift.Jam_Pulang}`;
+        }
+
+        const hasFace = currentProfile.hasFaceRegistered;
+        document.getElementById('face-warning').classList.toggle('hidden', hasFace);
+        document.getElementById('btn-group-register').classList.toggle('hidden', hasFace);
+        document.getElementById('btn-group-absen').classList.toggle('hidden', !hasFace);
+
+        if ((currentProfile.role || '').toLowerCase() === 'owner') {
+          document.getElementById('nav-owner').classList.remove('hidden');
+        }
+
+        renderTodayLogs(res.todayLogs || []);
+        startCamera();
+        loadFaceModels();
+        refreshGPS();
+      } catch (e) {
+        toast('Gagal terhubung ke server GAS.', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function renderTodayLogs(logs) {
+      const box = document.getElementById('today-logs');
+      if (!logs.length) {
+        box.innerHTML = '<p class="text-xs text-slate-400">Belum ada absensi hari ini.</p>';
+        return;
+      }
+      box.innerHTML = logs.map(l => `
+        <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+          <span><strong>${l.Jenis}</strong> • ${l.Jam}</span>
+          <span class="font-medium ${l.Status_Waktu.includes('Terlambat') ? 'text-amber-600' : 'text-emerald-600'}">${l.Status_Waktu}</span>
+        </div>
+      `).join('');
+    }
+
+    // --- TAB NAVIGATION ---
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100';
+        });
+        btn.className = 'tab-btn rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white';
+
+        ['absen', 'riwayat', 'jadwal', 'owner'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+        });
+        if (target === 'riwayat') loadMyHistory();
+        if (target === 'jadwal') loadMySchedule();
+        if (target === 'owner') loadOwnerDashboard();
+      });
+    });
+
+    // --- KAMERA & FACE RECOGNITION ---
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+        document.getElementById('camera').srcObject = stream;
+      } catch (e) {
+        toast('Izin kamera diperlukan untuk absensi wajah.', 'error');
+      }
+    }
+
+    async function loadFaceModels() {
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(APP_CONFIG.MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(APP_CONFIG.MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(APP_CONFIG.MODEL_URL)
+        ]);
+        faceModelsLoaded = true;
+        document.getElementById('model-badge').textContent = 'AI wajah siap';
+      } catch (e) {
+        document.getElementById('model-badge').textContent = 'Gagal memuat AI wajah';
+      }
+    }
+
+    async function captureFaceDescriptor() {
+      if (!faceModelsLoaded) {
+        toast('Model AI wajah masih dimuat, tunggu sebentar.', 'error');
+        return null;
+      }
+      const video = document.getElementById('camera');
+      const detection = await faceapi
+        .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+      if (!detection) {
+        toast('Wajah tidak terdeteksi. Pastikan posisi di tengah oval & cukup cahaya.', 'error');
+        return null;
+      }
+      return Array.from(detection.descriptor);
+    }
+
+    // --- GPS ---
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+      const dp = (lat2 - lat1) * Math.PI / 180, dl = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function refreshGPS() {
+      if (!navigator.geolocation) {
+        document.getElementById('gps-distance').textContent = 'GPS tidak didukung';
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(pos => {
+        currentCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const dist = haversine(currentCoords.lat, currentCoords.lng, storeInfo.lat, storeInfo.lng);
+        document.getElementById('gps-distance').textContent = `${dist} meter`;
+        const ok = dist <= storeInfo.radius;
+        const statusEl = document.getElementById('gps-status');
+        statusEl.textContent = ok ? `Di dalam radius (${storeInfo.radius}m)` : `Di luar radius (${storeInfo.radius}m)`;
+        statusEl.className = `text-xs ${ok ? 'text-emerald-600' : 'text-rose-600'}`;
+      }, () => {
+        document.getElementById('gps-distance').textContent = 'Gagal baca GPS';
+      }, { enableHighAccuracy: true });
+    }
+
+    async function registerFace() {
+      setLoading(true, 'Memindai wajah...');
+      try {
+        const descriptor = await captureFaceDescriptor();
+        if (!descriptor) return;
+        const res = await api('registerFace', { descriptor });
+        toast(res.message, res.status === 'ok' ? 'ok' : 'error');
+        if (res.status === 'ok') initApp();
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function submitAttendance(jenis) {
+      if (!currentCoords) {
+        toast('Lokasi GPS belum terbaca. Tekan Perbarui Lokasi GPS.', 'error');
+        return;
+      }
+      setLoading(true, `Memproses Absen ${jenis}...`);
+      try {
+        const descriptor = await captureFaceDescriptor();
+        if (!descriptor) return;
+        const res = await api('submitAttendance', {
+          jenis,
+          lat: currentCoords.lat,
+          lng: currentCoords.lng,
+          descriptor,
+          catatan: document.getElementById('absen-note').value
+        });
+        toast(res.message, res.status === 'ok' ? 'ok' : 'error');
+        if (res.status === 'ok') {
+          document.getElementById('absen-note').value = '';
+          initApp();
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // --- RIWAYAT & JADWAL ---
+    async function loadMyHistory() {
+      const month = document.getElementById('history-month').value;
+      const res = await api('getMyHistory', { month });
+      const tbody = document.getElementById('history-tbody');
+      if (!res.logs || !res.logs.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-xs text-slate-400">Tidak ada data bulan ini.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = res.logs.map(l => `
+        <tr>
+          <td class="px-4 py-2.5">${l.Tanggal}</td>
+          <td class="px-4 py-2.5">${l.Jam}</td>
+          <td class="px-4 py-2.5 font-medium">${l.Jenis}</td>
+          <td class="px-4 py-2.5 ${l.Status_Waktu.includes('Terlambat') ? 'text-amber-600' : 'text-emerald-600'}">${l.Status_Waktu}</td>
+          <td class="px-4 py-2.5">${l.Jarak_Meter} m</td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadMySchedule() {
+      const month = document.getElementById('schedule-month').value;
+      const res = await api('getMySchedule', { month });
+      const box = document.getElementById('schedule-list');
+      if (!res.schedules || !res.schedules.length) {
+        const def = res.defaultShift;
+        box.innerHTML = `<div class="rounded-xl bg-white p-4 text-sm text-slate-500 ring-1 ring-slate-200">Tidak ada jadwal khusus bulan ini. Shift default Anda: <strong>${def ? def.Nama_Shift + ' (' + def.Jam_Masuk + '-' + def.Jam_Pulang + ')' : '-'}</strong></div>`;
+        return;
+      }
+      box.innerHTML = res.schedules.map(s => `
+        <div class="flex items-center justify-between rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
+          <div>
+            <p class="text-sm font-bold">${s.Tanggal}</p>
+            <p class="text-xs text-slate-500">${s.Catatan || '-'}</p>
+          </div>
+          <div class="text-right">
+            <p class="text-sm font-semibold text-indigo-600">${s.shiftDetail ? s.shiftDetail.Nama_Shift : s.ID_Shift}</p>
+            <p class="text-xs text-slate-500">${s.shiftDetail ? s.shiftDetail.Jam_Masuk + ' - ' + s.shiftDetail.Jam_Pulang : ''}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // --- OWNER DASHBOARD ---
+    async function loadOwnerDashboard() {
+      const month = document.getElementById('owner-month').value;
+      const res = await api('getOwnerDashboard', { month });
+      if (res.status !== 'ok') return;
+
+      const todayLogs = res.logs.filter(l => l.Tanggal === res.today && l.Jenis === 'Masuk');
+      document.getElementById('stat-total').textContent = res.employees.length;
+      document.getElementById('stat-hadir').textContent = todayLogs.length;
+      document.getElementById('stat-telat').textContent = todayLogs.filter(l => l.Status_Waktu.includes('Terlambat')).length;
+
+      document.getElementById('set-lat').value = res.settings.Latitude || '';
+      document.getElementById('set-lng').value = res.settings.Longitude || '';
+      document.getElementById('set-radius').value = res.settings.Radius_Meter || 5;
+
+      const empTbody = document.getElementById('owner-emp-tbody');
+      empTbody.innerHTML = res.employees.map(e => `
+        <tr>
+          <td class="py-2 font-medium">${e.Nama}</td>
+          <td class="py-2 text-slate-500">${e.Email_Gmail || '<span class="text-rose-500">Belum diisi</span>'}</td>
+          <td class="py-2">${e.Has_Face ? '✅' : '⏳'}</td>
+          <td class="py-2 text-right">
+            <button onclick='editEmployee(${JSON.stringify(e)})' class="text-indigo-600 hover:underline">Edit</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('sch-emp').innerHTML = res.employees
+        .map(e => `<option value="${e.ID_Karyawan}">${e.Nama}</option>`).join('');
+    }
+
+    function editEmployee(e) {
+      document.getElementById('emp-id').value = e.ID_Karyawan;
+      document.getElementById('emp-nama').value = e.Nama;
+      document.getElementById('emp-email').value = e.Email_Gmail;
+      document.getElementById('emp-tipe').value = e.Tipe_Kerja;
+      document.getElementById('emp-shift').value = e.ID_Shift_Default;
+    }
+
+    async function saveEmployeeForm(ev) {
+      ev.preventDefault();
+      const res = await api('saveEmployee', {
+        data: {
+          ID_Karyawan: document.getElementById('emp-id').value,
+          Nama: document.getElementById('emp-nama').value,
+          Email_Gmail: document.getElementById('emp-email').value,
+          Tipe_Kerja: document.getElementById('emp-tipe').value,
+          ID_Shift_Default: document.getElementById('emp-shift').value
+        }
+      });
+      toast(res.message, res.status === 'ok' ? 'ok' : 'error');
+      ev.target.reset();
+      document.getElementById('emp-id').value = '';
+      loadOwnerDashboard();
+    }
+
+    async function saveScheduleForm(ev) {
+      ev.preventDefault();
+      const res = await api('saveSchedule', {
+        data: {
+          Tanggal: document.getElementById('sch-date').value,
+          ID_Karyawan: document.getElementById('sch-emp').value,
+          ID_Shift: document.getElementById('sch-shift').value,
+          Catatan: document.getElementById('sch-note').value
+        }
+      });
+      toast(res.message, res.status === 'ok' ? 'ok' : 'error');
+      ev.target.reset();
+    }
+
+    async function saveSettingsForm(ev) {
+      ev.preventDefault();
+      const res = await api('saveSettings', {
+        data: {
+          Latitude: document.getElementById('set-lat').value,
+          Longitude: document.getElementById('set-lng').value,
+          Radius_Meter: document.getElementById('set-radius').value
+        }
+      });
+      toast(res.message, res.status === 'ok' ? 'ok' : 'error');
+    }
+  </script>
+</body>
+</html>
