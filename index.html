@@ -11,6 +11,7 @@
   <style>
     body { font-family: 'Inter', sans-serif; }
     video { transform: scaleX(-1); object-fit: cover; }
+    .sticky-col { position: sticky; left: 0; z-index: 10; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
@@ -19,7 +20,13 @@
     const APP_CONFIG = {
       API_URL: 'https://script.google.com/macros/s/AKfycbwu3ef4gXyI6bxpCycJugiI2r6XAnY3lnp0ObCqQGEApn21fLBJVB7HokVeIMV5acL0/exec',
       GOOGLE_CLIENT_ID: '85598408465-ive1eqdbpia3p7sookkpb4lus9soiim9.apps.googleusercontent.com',
-      MODEL_URL: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/'
+      MODEL_URL: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/',
+      HOLIDAYS: [
+        '2026-01-01', '2026-01-16', '2026-02-17', '2026-03-19', '2026-03-20', '2026-03-21',
+        '2026-04-03', '2026-05-01', '2026-05-14', '2026-05-27', '2026-05-31', '2026-06-01',
+        '2026-06-16', '2026-08-17', '2026-08-25', '2026-12-25',
+        '2027-01-01', '2027-08-17', '2027-12-25'
+      ]
     };
   </script>
 
@@ -52,7 +59,7 @@
   <!-- 2. APLIKASI UTAMA -->
   <div id="view-app" class="hidden min-h-screen pb-20">
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
-      <div class="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+      <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
         <div>
           <h2 id="store-name" class="text-sm font-bold text-slate-900">Toko UMKM Abi</h2>
           <p id="user-badge" class="text-xs text-slate-500">-</p>
@@ -61,18 +68,18 @@
           Keluar
         </button>
       </div>
-      <nav class="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-4 pb-2">
+      <nav class="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pb-2">
         <button data-tab="absen" class="tab-btn rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">Absensi</button>
         <button data-tab="riwayat" class="tab-btn rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Riwayat Saya</button>
-        <button data-tab="jadwal" class="tab-btn rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Jadwal Saya</button>
+        <button id="nav-jadwal" data-tab="jadwal" class="tab-btn rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Jadwal</button>
         <button id="nav-owner" data-tab="owner" class="tab-btn hidden rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Dashboard Owner</button>
       </nav>
     </header>
 
-    <main class="mx-auto max-w-3xl px-4 pt-5">
+    <main class="mx-auto max-w-5xl px-4 pt-5">
 
       <!-- TAB: ABSENSI -->
-      <section id="tab-absen" class="space-y-4">
+      <section id="tab-absen" class="mx-auto max-w-2xl space-y-4">
         <div class="grid grid-cols-2 gap-3">
           <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
             <p class="text-xs text-slate-500">Shift Hari Ini</p>
@@ -132,21 +139,22 @@
         </div>
       </section>
 
-      <!-- TAB: RIWAYAT SAYA -->
+      <!-- TAB: RIWAYAT SAYA (1 BARIS PER TANGGAL) -->
       <section id="tab-riwayat" class="hidden space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-base font-bold text-slate-900">Riwayat Kehadiran</h3>
           <input id="history-month" type="month" onchange="loadMyHistory()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
         </div>
         <div class="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-          <table class="w-full text-left text-sm">
+          <table class="w-full text-left text-xs sm:text-sm">
             <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
-                <th class="px-4 py-3">Tanggal</th>
-                <th class="px-4 py-3">Jam</th>
-                <th class="px-4 py-3">Jenis</th>
-                <th class="px-4 py-3">Status</th>
-                <th class="px-4 py-3">Jarak</th>
+                <th class="px-3 py-3">Tanggal</th>
+                <th class="px-3 py-3">Masuk</th>
+                <th class="px-3 py-3">Pulang</th>
+                <th class="px-3 py-3">Status Masuk</th>
+                <th class="px-3 py-3">Status Pulang</th>
+                <th class="px-3 py-3">Jarak</th>
               </tr>
             </thead>
             <tbody id="history-tbody" class="divide-y divide-slate-100"></tbody>
@@ -154,17 +162,39 @@
         </div>
       </section>
 
-      <!-- TAB: JADWAL SAYA -->
+      <!-- TAB: JADWAL MATRIKS BULANAN -->
       <section id="tab-jadwal" class="hidden space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-bold text-slate-900">Jadwal Shift Saya</h3>
-          <input id="schedule-month" type="month" onchange="loadMySchedule()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Jadwal Shift Bulanan</h3>
+            <p class="text-xs text-slate-500">Target kondisional: 7 jam/shift • 160 jam/bulan</p>
+          </div>
+          <input id="schedule-month" type="month" onchange="loadScheduleMatrix()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
         </div>
-        <div id="schedule-list" class="space-y-2"></div>
+
+        <!-- Legenda Warna -->
+        <div class="flex flex-wrap gap-3 rounded-xl bg-white px-4 py-2.5 text-xs shadow-sm ring-1 ring-slate-200">
+          <span><strong class="text-slate-900">P</strong>=Pagi</span>
+          <span><strong class="text-slate-900">S</strong>=Siang</span>
+          <span><strong class="text-slate-900">N</strong>=Non-Shift</span>
+          <span><strong class="text-slate-400">L</strong>=Libur</span>
+          <span class="border-l border-slate-200 pl-3 text-slate-900">● Belum absen</span>
+          <span class="font-semibold text-emerald-600">● Tepat waktu</span>
+          <span class="font-semibold text-amber-500">● Salah satu (telat/awal)</span>
+          <span class="font-semibold text-rose-600">● Keduanya</span>
+          <span class="rounded bg-rose-100 px-1.5 text-rose-600">Merah = Sabtu/Minggu/Libur</span>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+          <table id="schedule-matrix-table" class="w-full border-collapse text-center text-xs">
+            <thead id="matrix-thead"></thead>
+            <tbody id="matrix-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
       </section>
 
       <!-- TAB: DASHBOARD OWNER -->
-      <section id="tab-owner" class="hidden space-y-6">
+      <section id="tab-owner" class="hidden mx-auto max-w-3xl space-y-6">
         <div class="flex items-center justify-between">
           <h3 class="text-base font-bold text-slate-900">Dashboard Pemilik</h3>
           <input id="owner-month" type="month" onchange="loadOwnerDashboard()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
@@ -222,15 +252,15 @@
 
         <!-- Atur Jadwal -->
         <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3">
-          <h4 class="text-sm font-bold text-slate-900">Atur Jadwal Shift</h4>
+          <h4 class="text-sm font-bold text-slate-900">Atur Jadwal Shift Harian</h4>
           <form onsubmit="saveScheduleForm(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <input id="sch-date" type="date" required class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
             <select id="sch-emp" required class="rounded-lg border border-slate-200 px-3 py-2 text-sm"></select>
             <select id="sch-shift" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-              <option value="SHF-PAGI">Shift Pagi</option>
-              <option value="SHF-SIANG">Shift Siang</option>
-              <option value="SHF-NORM">Non-Shift</option>
-              <option value="SHF-LIBUR">Libur</option>
+              <option value="SHF-PAGI">P — Shift Pagi (7 jam)</option>
+              <option value="SHF-SIANG">S — Shift Siang (7 jam)</option>
+              <option value="SHF-NORM">N — Non-Shift (7 jam)</option>
+              <option value="SHF-LIBUR">L — Libur</option>
             </select>
             <input id="sch-note" type="text" placeholder="Catatan" class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
             <button type="submit" class="sm:col-span-2 rounded-lg bg-slate-800 py-2 text-sm font-semibold text-white hover:bg-slate-900">
@@ -354,6 +384,10 @@
       }
     }
 
+    function isIssueStatus(st) {
+      return st && (st.includes('Terlambat') || st.includes('awal'));
+    }
+
     function renderTodayLogs(logs) {
       const box = document.getElementById('today-logs');
       if (!logs.length) {
@@ -363,7 +397,7 @@
       box.innerHTML = logs.map(l => `
         <div class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
           <span><strong>${l.Jenis}</strong> • ${l.Jam}</span>
-          <span class="font-medium ${(l.Status_Waktu.includes('Terlambat') || l.Status_Waktu.includes('awal')) ? 'text-amber-600' : 'text-emerald-600'}">${l.Status_Waktu}</span>
+          <span class="font-medium ${isIssueStatus(l.Status_Waktu) ? 'text-amber-600' : 'text-emerald-600'}">${l.Status_Waktu}</span>
         </div>
       `).join('');
     }
@@ -380,7 +414,7 @@
           document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
         });
         if (target === 'riwayat') loadMyHistory();
-        if (target === 'jadwal') loadMySchedule();
+        if (target === 'jadwal') loadScheduleMatrix();
         if (target === 'owner') loadOwnerDashboard();
       });
     });
@@ -408,7 +442,6 @@
       }
     }
 
-    // Kompres gambar sebelum disimpan ke Google Drive
     function compressImageToDataUrl(file, maxWidth = 800, quality = 0.8) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -430,7 +463,6 @@
       });
     }
 
-    // Upload Foto Wajah -> Ekstrak Wajah + Simpan ke Google Drive
     async function handlePhotoUpload(event, targetEmpId) {
       const file = event.target.files[0];
       if (!file) return;
@@ -541,45 +573,118 @@
       }
     }
 
+    // RIWAYAT SAYA (1 BARIS PER TANGGAL)
     async function loadMyHistory() {
       const month = document.getElementById('history-month').value;
       const res = await api('getMyHistory', { month });
       const tbody = document.getElementById('history-tbody');
-      if (!res.logs || !res.logs.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-xs text-slate-400">Tidak ada data bulan ini.</td></tr>';
+      if (!res.rows || !res.rows.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-xs text-slate-400">Tidak ada data bulan ini.</td></tr>';
         return;
       }
-      tbody.innerHTML = res.logs.map(l => `
+      tbody.innerHTML = res.rows.map(r => `
         <tr>
-          <td class="px-4 py-2.5">${l.Tanggal}</td>
-          <td class="px-4 py-2.5">${l.Jam}</td>
-          <td class="px-4 py-2.5 font-medium">${l.Jenis}</td>
-          <td class="px-4 py-2.5 ${(l.Status_Waktu.includes('Terlambat') || l.Status_Waktu.includes('awal')) ? 'text-amber-600' : 'text-emerald-600'}">${l.Status_Waktu}</td>
+          <td class="px-3 py-2.5 font-medium whitespace-nowrap">${r.tanggal}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${r.masukJam}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${r.pulangJam}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap ${isIssueStatus(r.masukStatus) ? 'text-amber-600 font-medium' : (r.masukStatus === '-' ? 'text-slate-400' : 'text-emerald-600')}">${r.masukStatus}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap ${isIssueStatus(r.pulangStatus) ? 'text-amber-600 font-medium' : (r.pulangStatus === '-' ? 'text-slate-400' : 'text-emerald-600')}">${r.pulangStatus}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap text-slate-500">${r.masukJarak} / ${r.pulangJarak}</td>
         </tr>
       `).join('');
     }
 
-    async function loadMySchedule() {
+    // MATRIKS JADWAL BULANAN
+    function shiftIdToCode(shiftId) {
+      if (shiftId === 'SHF-PAGI') return 'P';
+      if (shiftId === 'SHF-SIANG') return 'S';
+      if (shiftId === 'SHF-LIBUR') return 'L';
+      return 'N';
+    }
+
+    async function loadScheduleMatrix() {
       const month = document.getElementById('schedule-month').value;
-      const res = await api('getMySchedule', { month });
-      const box = document.getElementById('schedule-list');
-      if (!res.schedules || !res.schedules.length) {
-        const def = res.defaultShift;
-        box.innerHTML = `<div class="rounded-xl bg-white p-4 text-sm text-slate-500 ring-1 ring-slate-200">Tidak ada jadwal khusus bulan ini. Shift default Anda: <strong>${def ? def.Nama_Shift + ' (' + def.Jam_Masuk + '-' + def.Jam_Pulang + ')' : '-'}</strong></div>`;
-        return;
+      const res = await api('getScheduleMatrix', { month });
+      if (res.status !== 'ok') return;
+
+      const [year, mon] = month.split('-').map(Number);
+      const daysInMonth = new Date(year, mon, 0).getDate();
+      const monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+      const hoursPerShift = res.hoursPerShift || 7;
+      const targetHours = res.targetHours || 160;
+
+      // Header Tanggal 1..N
+      let theadHtml = `<tr class="bg-slate-100 text-slate-700">
+        <th class="sticky-col bg-slate-100 px-3 py-2 text-left font-bold border-r border-slate-200 min-w-[120px]">${monthNames[mon - 1]} ${year}</th>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${month}-${String(d).padStart(2, '0')}`;
+        const dayOfWeek = new Date(year, mon - 1, d).getDay();
+        const isRed = dayOfWeek === 0 || dayOfWeek === 6 || APP_CONFIG.HOLIDAYS.includes(dateStr);
+        theadHtml += `<th class="px-1.5 py-2 border-r border-slate-200 min-w-[28px] ${isRed ? 'bg-rose-100 text-rose-700' : ''}">${d}</th>`;
       }
-      box.innerHTML = res.schedules.map(s => `
-        <div class="flex items-center justify-between rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200">
-          <div>
-            <p class="text-sm font-bold">${s.Tanggal}</p>
-            <p class="text-xs text-slate-500">${s.Catatan || '-'}</p>
-          </div>
-          <div class="text-right">
-            <p class="text-sm font-semibold text-indigo-600">${s.shiftDetail ? s.shiftDetail.Nama_Shift : s.ID_Shift}</p>
-            <p class="text-xs text-slate-500">${s.shiftDetail ? s.shiftDetail.Jam_Masuk + ' - ' + s.shiftDetail.Jam_Pulang : ''}</p>
-          </div>
-        </div>
-      `).join('');
+      theadHtml += `<th class="px-3 py-2 font-bold bg-slate-100 min-w-[85px]">Total Jam</th></tr>`;
+      document.getElementById('matrix-thead').innerHTML = theadHtml;
+
+      // Peta jadwal & log
+      const schMap = {};
+      res.schedules.forEach(s => { schMap[`${s.ID_Karyawan}_${s.Tanggal}`] = s.ID_Shift; });
+
+      const logMap = {};
+      res.logs.forEach(l => {
+        const k = `${l.ID_Karyawan}_${l.Tanggal}`;
+        if (!logMap[k]) logMap[k] = { masuk: null, pulang: null };
+        if (l.Jenis === 'Masuk') logMap[k].masuk = l.Status_Waktu;
+        if (l.Jenis === 'Pulang') logMap[k].pulang = l.Status_Waktu;
+      });
+
+      // Baris Karyawan
+      let tbodyHtml = '';
+      res.employees.forEach(emp => {
+        const isMe = currentProfile && emp.ID_Karyawan === currentProfile.id;
+        let totalShiftCount = 0;
+
+        tbodyHtml += `<tr class="${isMe ? 'bg-indigo-50/40' : 'bg-white'}">
+          <td class="sticky-col ${isMe ? 'bg-indigo-50 font-bold text-indigo-900' : 'bg-white font-medium text-slate-800'} px-3 py-2 text-left border-r border-slate-200 whitespace-nowrap">${emp.Nama}${emp.Role === 'Owner' ? ' <span class="text-[10px] text-slate-400">(Owner)</span>' : ''}</td>`;
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dateStr = `${month}-${String(d).padStart(2, '0')}`;
+          const dayOfWeek = new Date(year, mon - 1, d).getDay();
+          const isRed = dayOfWeek === 0 || dayOfWeek === 6 || APP_CONFIG.HOLIDAYS.includes(dateStr);
+          const key = `${emp.ID_Karyawan}_${dateStr}`;
+
+          // Gunakan jadwal khusus jika ada, jika tidak gunakan shift default
+          const shiftId = schMap[key] || emp.ID_Shift_Default;
+          const code = shiftIdToCode(shiftId);
+          const log = logMap[key];
+
+          if (code !== 'L' && emp.Role !== 'Owner') totalShiftCount++;
+          if (code !== 'L' && emp.Role === 'Owner' && log) totalShiftCount++;
+
+          // Pewarnaan huruf sesuai aturan
+          let colorClass = 'text-slate-900'; // Belum absen = Hitam
+          if (code === 'L') {
+            colorClass = 'text-slate-400';
+          } else if (log && (log.masuk || log.pulang)) {
+            const telat = isIssueStatus(log.masuk);
+            const awal = isIssueStatus(log.pulang);
+            if (telat && awal) {
+              colorClass = 'text-rose-600 font-bold'; // Keduanya bermasalah = Merah
+            } else if (telat || awal) {
+              colorClass = 'text-amber-500 font-bold'; // Salah satu bermasalah = Oranye
+            } else {
+              colorClass = 'text-emerald-600 font-bold'; // Tepat waktu = Hijau
+            }
+          }
+
+          const titleTip = log ? `Masuk: ${log.masuk || '-'} | Pulang: ${log.pulang || '-'}` : 'Belum ada log absen';
+          tbodyHtml += `<td title="${titleTip}" class="px-1.5 py-2 border-r border-slate-100 ${isRed ? 'bg-rose-50' : ''} ${colorClass}">${code}</td>`;
+        }
+
+        const totalHours = totalShiftCount * hoursPerShift;
+        tbodyHtml += `<td class="px-2 py-2 font-semibold whitespace-nowrap ${totalHours >= targetHours ? 'text-emerald-700' : 'text-slate-700'}">${totalHours} / ${targetHours}j</td></tr>`;
+      });
+
+      document.getElementById('matrix-tbody').innerHTML = tbodyHtml;
     }
 
     async function loadOwnerDashboard() {
