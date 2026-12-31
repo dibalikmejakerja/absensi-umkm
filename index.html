@@ -94,7 +94,7 @@
         </div>
 
         <div id="face-warning" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 space-y-2">
-          <p>Foto wajah Anda belum terdaftar. Silakan <strong>upload foto wajah</strong> yang jelas (menghadap lurus &amp; terang) untuk disimpan ke Google Drive.</p>
+          <p>Foto wajah Anda belum terdaftar. Silakan <strong>upload foto wajah</strong> yang jelas (menghadap lurus &amp; terang) untuk disimpan ke Google Drive sebagai patokan absen.</p>
           <label class="inline-block cursor-pointer rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700">
             Upload Foto Wajah
             <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, null)" />
@@ -126,9 +126,9 @@
                 Perbarui Lokasi GPS
               </button>
               <label id="btn-ganti-foto" class="hidden flex-1 cursor-pointer rounded-lg border border-slate-200 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50">
-  Ganti Foto Wajah
-  <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, null)" />
-</label>
+                Ganti Foto Wajah
+                <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event, null)" />
+              </label>
             </div>
           </div>
         </div>
@@ -167,7 +167,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-base font-bold text-slate-900">Jadwal Shift Bulanan</h3>
-            <p class="text-xs text-slate-500">Target kondisional: 7 jam/shift • 160 jam/bulan</p>
+            <p id="jadwal-subtitle" class="text-xs text-slate-500">Target kondisional: 7 jam/shift • 160 jam/bulan</p>
           </div>
           <input id="schedule-month" type="month" onchange="loadScheduleMatrix()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm" />
         </div>
@@ -252,7 +252,7 @@
 
         <!-- Atur Jadwal -->
         <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3">
-          <h4 class="text-sm font-bold text-slate-900">Atur Jadwal Shift Harian</h4>
+          <h4 class="text-sm font-bold text-slate-900">Atur Jadwal Shift Harian (Form)</h4>
           <form onsubmit="saveScheduleForm(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <input id="sch-date" type="date" required class="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
             <select id="sch-emp" required class="rounded-lg border border-slate-200 px-3 py-2 text-sm"></select>
@@ -292,6 +292,14 @@
     let storeInfo = null;
     let currentCoords = null;
     let faceModelsLoaded = false;
+    let currentMatrixData = null;
+
+    const SHIFT_CYCLE = [
+      { id: 'SHF-PAGI', code: 'P' },
+      { id: 'SHF-SIANG', code: 'S' },
+      { id: 'SHF-NORM', code: 'N' },
+      { id: 'SHF-LIBUR', code: 'L' }
+    ];
 
     const currentMonth = new Date().toISOString().slice(0, 7);
     document.getElementById('history-month').value = currentMonth;
@@ -369,10 +377,11 @@
         document.getElementById('face-warning').classList.toggle('hidden', currentProfile.hasFaceRegistered);
         document.getElementById('btn-group-absen').classList.toggle('hidden', !currentProfile.hasFaceRegistered);
 
-       if ((currentProfile.role || '').toLowerCase() === 'owner') {
-  document.getElementById('nav-owner').classList.remove('hidden');
-  document.getElementById('btn-ganti-foto').classList.remove('hidden');
-}
+        if ((currentProfile.role || '').toLowerCase() === 'owner') {
+          document.getElementById('nav-owner').classList.remove('hidden');
+          document.getElementById('btn-ganti-foto').classList.remove('hidden');
+          document.getElementById('jadwal-subtitle').textContent = 'Klik huruf P/S/N/L untuk mengubah jadwal • 7 jam/shift • 160 jam/bulan';
+        }
 
         renderTodayLogs(res.todayLogs || []);
         startCamera();
@@ -595,7 +604,7 @@
       `).join('');
     }
 
-    // MATRIKS JADWAL BULANAN
+    // MATRIKS JADWAL BULANAN INTERAKTIF
     function shiftIdToCode(shiftId) {
       if (shiftId === 'SHF-PAGI') return 'P';
       if (shiftId === 'SHF-SIANG') return 'S';
@@ -608,25 +617,31 @@
       const res = await api('getScheduleMatrix', { month });
       if (res.status !== 'ok') return;
 
+      currentMatrixData = res;
+      renderScheduleMatrix();
+    }
+
+    function renderScheduleMatrix() {
+      const res = currentMatrixData;
+      const month = res.month;
       const [year, mon] = month.split('-').map(Number);
       const daysInMonth = new Date(year, mon, 0).getDate();
       const monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
       const hoursPerShift = res.hoursPerShift || 7;
       const targetHours = res.targetHours || 160;
+      const isOwner = currentProfile && (currentProfile.role || '').toLowerCase() === 'owner';
 
-      // Header Tanggal 1..N
       let theadHtml = `<tr class="bg-slate-100 text-slate-700">
         <th class="sticky-col bg-slate-100 px-3 py-2 text-left font-bold border-r border-slate-200 min-w-[120px]">${monthNames[mon - 1]} ${year}</th>`;
       for (let d = 1; d <= daysInMonth; d++) {
         const dateStr = `${month}-${String(d).padStart(2, '0')}`;
         const dayOfWeek = new Date(year, mon - 1, d).getDay();
         const isRed = dayOfWeek === 0 || dayOfWeek === 6 || APP_CONFIG.HOLIDAYS.includes(dateStr);
-        theadHtml += `<th class="px-1.5 py-2 border-r border-slate-200 min-w-[28px] ${isRed ? 'bg-rose-100 text-rose-700' : ''}">${d}</th>`;
+        theadHtml += `<th class="px-1.5 py-2 border-r border-slate-200 min-w-[30px] ${isRed ? 'bg-rose-100 text-rose-700' : ''}">${d}</th>`;
       }
-      theadHtml += `<th class="px-3 py-2 font-bold bg-slate-100 min-w-[85px]">Total Jam</th></tr>`;
+      theadHtml += `<th class="px-3 py-2 font-bold bg-slate-100 min-w-[90px]">Total Jam</th></tr>`;
       document.getElementById('matrix-thead').innerHTML = theadHtml;
 
-      // Peta jadwal & log
       const schMap = {};
       res.schedules.forEach(s => { schMap[`${s.ID_Karyawan}_${s.Tanggal}`] = s.ID_Shift; });
 
@@ -638,7 +653,6 @@
         if (l.Jenis === 'Pulang') logMap[k].pulang = l.Status_Waktu;
       });
 
-      // Baris Karyawan
       let tbodyHtml = '';
       res.employees.forEach(emp => {
         const isMe = currentProfile && emp.ID_Karyawan === currentProfile.id;
@@ -653,7 +667,6 @@
           const isRed = dayOfWeek === 0 || dayOfWeek === 6 || APP_CONFIG.HOLIDAYS.includes(dateStr);
           const key = `${emp.ID_Karyawan}_${dateStr}`;
 
-          // Gunakan jadwal khusus jika ada, jika tidak gunakan shift default
           const shiftId = schMap[key] || emp.ID_Shift_Default;
           const code = shiftIdToCode(shiftId);
           const log = logMap[key];
@@ -661,24 +674,26 @@
           if (code !== 'L' && emp.Role !== 'Owner') totalShiftCount++;
           if (code !== 'L' && emp.Role === 'Owner' && log) totalShiftCount++;
 
-          // Pewarnaan huruf sesuai aturan
-          let colorClass = 'text-slate-900'; // Belum absen = Hitam
+          let colorClass = 'text-slate-900';
           if (code === 'L') {
             colorClass = 'text-slate-400';
           } else if (log && (log.masuk || log.pulang)) {
             const telat = isIssueStatus(log.masuk);
             const awal = isIssueStatus(log.pulang);
-            if (telat && awal) {
-              colorClass = 'text-rose-600 font-bold'; // Keduanya bermasalah = Merah
-            } else if (telat || awal) {
-              colorClass = 'text-amber-500 font-bold'; // Salah satu bermasalah = Oranye
-            } else {
-              colorClass = 'text-emerald-600 font-bold'; // Tepat waktu = Hijau
-            }
+            if (telat && awal) colorClass = 'text-rose-600 font-bold';
+            else if (telat || awal) colorClass = 'text-amber-500 font-bold';
+            else colorClass = 'text-emerald-600 font-bold';
           }
 
-          const titleTip = log ? `Masuk: ${log.masuk || '-'} | Pulang: ${log.pulang || '-'}` : 'Belum ada log absen';
-          tbodyHtml += `<td title="${titleTip}" class="px-1.5 py-2 border-r border-slate-100 ${isRed ? 'bg-rose-50' : ''} ${colorClass}">${code}</td>`;
+          const titleTip = isOwner
+            ? `Klik untuk ganti shift (P→S→N→L) • ${log ? `Masuk: ${log.masuk || '-'} | Pulang: ${log.pulang || '-'}` : 'Belum absen'}`
+            : (log ? `Masuk: ${log.masuk || '-'} | Pulang: ${log.pulang || '-'}` : 'Belum ada log absen');
+
+          const clickAttr = isOwner
+            ? `onclick="cycleScheduleCell('${emp.ID_Karyawan}', '${dateStr}', '${shiftId}')" class="px-1.5 py-2 border-r border-slate-100 cursor-pointer select-none hover:bg-indigo-100/70 transition ${isRed ? 'bg-rose-50' : ''} ${colorClass}"`
+            : `class="px-1.5 py-2 border-r border-slate-100 ${isRed ? 'bg-rose-50' : ''} ${colorClass}"`;
+
+          tbodyHtml += `<td title="${titleTip}" ${clickAttr}>${code}</td>`;
         }
 
         const totalHours = totalShiftCount * hoursPerShift;
@@ -686,6 +701,37 @@
       });
 
       document.getElementById('matrix-tbody').innerHTML = tbodyHtml;
+    }
+
+    async function cycleScheduleCell(idKaryawan, dateStr, currentShiftId) {
+      const idx = SHIFT_CYCLE.findIndex(s => s.id === currentShiftId);
+      const nextShift = SHIFT_CYCLE[(idx + 1) % SHIFT_CYCLE.length];
+
+      // Update lokal instan supaya total jam langsung berubah
+      const existing = currentMatrixData.schedules.find(s => s.ID_Karyawan === idKaryawan && s.Tanggal === dateStr);
+      if (existing) {
+        existing.ID_Shift = nextShift.id;
+      } else {
+        currentMatrixData.schedules.push({ ID_Karyawan: idKaryawan, Tanggal: dateStr, ID_Shift: nextShift.id, Catatan: '' });
+      }
+      renderScheduleMatrix();
+
+      // Simpan permanen ke sheet Jadwal
+      try {
+        const res = await api('saveSchedule', {
+          data: {
+            Tanggal: dateStr,
+            ID_Karyawan: idKaryawan,
+            ID_Shift: nextShift.id,
+            Catatan: ''
+          }
+        });
+        if (res.status !== 'ok') {
+          toast(res.message || 'Gagal menyimpan jadwal.', 'error');
+        }
+      } catch (e) {
+        toast('Koneksi gagal saat menyimpan jadwal.', 'error');
+      }
     }
 
     async function loadOwnerDashboard() {
